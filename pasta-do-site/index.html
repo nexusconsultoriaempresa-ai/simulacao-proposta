@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Simulação de Proposta</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif}
+
+body{
+  background:#b11217;
+  padding:40px 20px;
+}
+
+h1{
+  color:#fff;
+  text-align:center;
+  margin-bottom:30px;
+  letter-spacing:1px;
+}
+
+.app{
+  max-width:1100px;
+  margin:auto;
+}
+
+.card{
+  background:#fff;
+  border-radius:16px;
+  padding:26px;
+  margin-bottom:26px;
+  box-shadow:0 10px 25px rgba(0,0,0,.25)
+}
+
+.card h2{
+  color:#b11217;
+  margin-bottom:18px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+
+.editavel{
+  font-size:22px;
+  font-weight:bold;
+  color:#b11217;
+  outline:none;
+  display:inline-block;
+  min-width:1px;
+  vertical-align:baseline;
+}
+
+.grid-3{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:18px
+}
+
+.grid-2{
+  display:grid;
+  grid-template-columns:2fr 1fr;
+  gap:18px
+}
+
+label{
+  font-size:13px;
+  font-weight:600;
+  margin-bottom:6px;
+  display:block
+}
+
+input{
+  width:100%;
+  padding:12px;
+  border-radius:10px;
+  border:1px solid #ccc;
+  font-size:15px
+}
+
+input[readonly]{
+  background:#f3f3f3
+}
+
+.result{
+  background:#f6f6f6;
+  border-radius:12px;
+  padding:16px;
+  margin-top:14px
+}
+
+.result span{
+  color:#b11217;
+  font-size:20px;
+  font-weight:700
+}
+
+button{
+  background:#b11217;
+  color:#fff;
+  border:none;
+  padding:14px 28px;
+  border-radius:14px;
+  font-size:15px;
+  cursor:pointer
+}
+
+button:hover{
+  background:#8b0d12
+}
+
+@media(max-width:900px){
+  .grid-3,.grid-2{grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+
+<h1>SIMULAÇÃO DE PROPOSTA</h1>
+
+<div class="app" id="areaPDF">
+
+<div class="card grid-2">
+  <div>
+    <label>Nome do cliente</label>
+    <input id="cliente">
+  </div>
+  <div>
+    <label>Data</label>
+    <input id="dataAtual" readonly>
+  </div>
+</div>
+
+<div class="card">
+  <h2>
+    Situação Atual
+    (<span id="nomeSituacao" class="editavel" contenteditable="true"></span>)
+  </h2>
+
+  <div class="grid-3">
+    <div>
+      <label>Parcela Atual</label>
+      <input id="parcelaAtual">
+    </div>
+    <div>
+      <label>Prazo Atual</label>
+      <input id="prazoAtual" type="number">
+    </div>
+    <div>
+      <label>Total a Pagar</label>
+      <input id="totalAtual" readonly>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Proposta 1</h2>
+  <div class="grid-3">
+    <div><label>Parcela</label><input id="p1Parcela" readonly></div>
+    <div><label>Prazo</label><input id="p1Prazo" readonly></div>
+    <div><label>Total a pagar</label><input id="p1Total" readonly></div>
+  </div>
+  <div class="grid-2">
+    <div class="result">Economia Mensal<br><span id="ecoMensal">0</span></div>
+    <div class="result">Economia Final<br><span id="ecoFinal">0</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Proposta 2</h2>
+  <div class="grid-3">
+    <div><label>Parcela</label><input id="p2Parcela" readonly></div>
+    <div><label>Prazo</label><input id="p2Prazo" readonly></div>
+    <div><label>Total a pagar</label><input id="p2Total" readonly></div>
+  </div>
+  <div class="result">Liberação<br><span id="p2Liberacao">0</span></div>
+</div>
+
+<div class="card">
+  <h2>Proposta 3</h2>
+  <div class="grid-3">
+    <div><label>Parcela</label><input id="p3Parcela" readonly></div>
+    <div><label>Prazo</label><input id="p3Prazo" readonly></div>
+    <div><label>Total a pagar</label><input id="p3Total" readonly></div>
+  </div>
+  <div class="grid-2">
+    <div class="result">Liberação<br><span id="p3Liberacao">0</span></div>
+    <div class="result">Amortização<br><span id="amort">0 / 0</span></div>
+  </div>
+</div>
+
+<div style="text-align:right" id="btnPDF">
+  <button id="btnGerarPDF">Baixar PDF</button>
+</div>
+
+</div>
+
+<script>
+const { jsPDF } = window.jspdf;
+
+function brl(v){
+  return v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+}
+
+function formatarMoeda(el){
+  let v=el.value.replace(/\D/g,"");
+  v=(v/100).toFixed(2).replace(".",",").replace(/\B(?=(\d{3})+(?!\d))/g,".");
+  el.value=v;
+}
+
+function recalcular(){
+  const parcela = Number(parcelaAtual.value.replace(/\D/g,""))/100 || 0;
+  const prazo = Number(prazoAtual.value)||0;
+
+  const totalAtualCalc = parcela*prazo;
+  totalAtual.value = brl(totalAtualCalc);
+
+  const p1Parc = parcela*0.8;
+  const p1TotalCalc = p1Parc*prazo;
+
+  p1Parcela.value = brl(p1Parc);
+  p1Prazo.value = prazo;
+  p1Total.value = brl(p1TotalCalc);
+
+  ecoMensal.innerText = brl(parcela-p1Parc);
+  ecoFinal.innerText = brl(totalAtualCalc-p1TotalCalc);
+
+  p2Parcela.value = brl(parcela);
+  p2Prazo.value = prazo;
+  p2Total.value = brl(totalAtualCalc);
+  p2Liberacao.innerText = ecoFinal.innerText;
+
+  const prazo3 = 96;
+  const totalP3 = parcela*prazo3;
+  const liberacao = totalP3 - (p1TotalCalc*0.95);
+  const amort1 = Math.round(liberacao/(parcela*0.9));
+  const amort2 = prazo3 - amort1;
+
+  p3Parcela.value = brl(parcela);
+  p3Prazo.value = prazo3;
+  p3Total.value = brl(totalP3);
+  p3Liberacao.innerText = brl(liberacao);
+  amort.innerText = amort1+" / "+amort2;
+}
+
+window.addEventListener("load",()=>{
+  dataAtual.value = new Date().toLocaleDateString("pt-BR");
+
+  parcelaAtual.addEventListener("input",()=>{
+    formatarMoeda(parcelaAtual);
+    recalcular();
+  });
+
+  prazoAtual.addEventListener("input",recalcular);
+
+  document.getElementById("btnGerarPDF").addEventListener("click",()=>{
+
+    btnPDF.style.display="none";
+
+    const topoPDF = document.createElement("div");
+    topoPDF.innerText = "Simulação de Proposta";
+    topoPDF.style.textAlign="center";
+    topoPDF.style.color="#fff";
+    topoPDF.style.fontSize="22px";
+    topoPDF.style.fontWeight="bold";
+    topoPDF.style.marginBottom="20px";
+
+    const rodapePDF = document.createElement("div");
+    rodapePDF.innerText="Em caso de dúvidas, entre em contato com seu consultor.";
+    rodapePDF.style.textAlign="center";
+    rodapePDF.style.color="#eee";
+    rodapePDF.style.fontSize="12px";
+    rodapePDF.style.marginTop="20px";
+
+    areaPDF.prepend(topoPDF);
+    areaPDF.appendChild(rodapePDF);
+
+    html2canvas(areaPDF,{scale:2,backgroundColor:"#b11217"}).then(canvas=>{
+      const pdf=new jsPDF("p","pt","a4");
+      const w=pdf.internal.pageSize.getWidth();
+      const h=canvas.height*w/canvas.width;
+      pdf.addImage(canvas.toDataURL("image/png"),"PNG",0,0,w,h);
+      pdf.save(`PROPOSTA - ${cliente.value||"CLIENTE"}.pdf`);
+      topoPDF.remove();
+      rodapePDF.remove();
+      btnPDF.style.display="block";
+    });
+  });
+});
+</script>
+
+</body>
+</html>
